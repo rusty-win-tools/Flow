@@ -1,5 +1,5 @@
 <p align="center"><img src="docs/images/banner.svg" width="100%" alt="Flow mixer illustration with separate music, call and browser levels on headphones"></p>
-<h1 align="center">Flow</h1>
+<h1 align="center"><img src="docs/images/icon.svg" width="40" height="40" align="middle" alt=""> Flow</h1>
 <p align="center">Turn down the music, keep the call clear and save that mix for tomorrow.</p>
 <p align="center"><a href="https://github.com/rusty-win-tools/Flow/actions/workflows/windows.yml?query=branch%3Amain">Windows downloads</a> &middot; <a href="#the-mixer">Mixer</a> &middot; <a href="#shortcuts">Shortcuts</a> &middot; <a href="#build-from-source">Build</a></p>
 

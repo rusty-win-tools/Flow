@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>Flow</title>
+  <rect width="64" height="64" rx="14" fill="#111a28"/>
+  <path d="M12 27V37M22 17V47M32 10V54M42 21V43M52 27V37" fill="none" stroke="#ffba6e" stroke-width="4.3" stroke-linecap="round"/>
+</svg>
