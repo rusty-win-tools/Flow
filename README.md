@@ -1,11 +1,71 @@
-# Flow
+<p align="center"><img src="docs/images/banner.svg" width="100%" alt="Flow mixer illustration with separate music, call and browser levels on headphones"></p>
+<h1 align="center">Flow</h1>
+<p align="center">Turn down the music, keep the call clear and save that mix for tomorrow.</p>
+<p align="center"><a href="https://github.com/rusty-win-tools/Flow/actions/workflows/windows.yml?query=branch%3Amain">Windows downloads</a> &middot; <a href="#the-mixer">Mixer</a> &middot; <a href="#shortcuts">Shortcuts</a> &middot; <a href="#build-from-source">Build</a></p>
 
-Open `Flow.exe` on Windows 10/11 x64. **Ctrl+Alt+M** brings back the mixer, **Ctrl+F** searches apps, **Ctrl+B** toggles the rail. Choose **Follow Windows default** or inspect an output without changing system routing.
+Flow is a native Rust volume mixer for Windows 10 and 11. It uses Windows
+Core Audio to show the apps playing on each output. You can inspect a device
+without making it the system default.
 
-The mixer uses Windows Core Audio. It groups sessions for the same executable on each output. When levels differ, Flow shows the highest volume, marks the group mixed, and shows muted only if every session is muted. A change targets all current sessions in that group. Pk is a live signal peak, not the volume setting. Support for peak and channel readings depends on the driver. No audio is recorded.
+## Get Flow
 
-**Outputs** and **Inputs** provide device volume, mute and supported channel controls. **Make default** switches Windows console and media roles. **Use for calls** changes only communications. Changes require confirmation. If Windows does not expose the audio policy interface, use **Sound settings** instead. Some apps hold a device open until restarted.
+Sign in with repository access and open the newest successful
+[Windows build](https://github.com/rusty-win-tools/Flow/actions/workflows/windows.yml?query=branch%3Amain).
+Under **Artifacts**, choose `Flow-windows-x64.zip` for Intel or AMD, or
+`Flow-windows-arm64.zip` for Windows on Arm. Extract it and open `Flow.exe`.
 
-**Save mix** stores the selected output's volume, mute and current app levels locally in `%LOCALAPPDATA%\Flow\profiles.json`. Applying a profile targets that same device and matching open apps. It does not start apps, switch devices or change inputs. The audio worker pauses sampling while minimized.
+## The mixer
 
-Build with stable Rust MSVC x64, Visual Studio C++ Build Tools and a Windows SDK. From this directory, `.\release.ps1` checks formatting, tests, lints, builds and verifies `dist\Flow-windows-x64.zip`. The native tests query audio without altering the current configuration.
+Pick **Follow Windows default** or select a specific output. Play something in
+the app you want to adjust. Use **Active only** to hide idle sessions. If a
+running app is missing, check whether it is playing through another device.
+
+**One row per app, per output.** Flow groups sessions by executable. If they
+have different volumes, the row shows the highest one and says **Mixed levels**.
+The row is muted only when every session is muted. Moving a slider or muting
+the group changes all its current sessions on that output.
+
+**Volume and peak are different.** The slider sets the volume. **Pk** shows
+the current signal peak. A quiet recording can have a low peak even at full
+volume. Peak and individual channel readings depend on the device driver.
+
+## Devices and profiles
+
+| Control | What changes |
+| --- | --- |
+| **View mix** | Shows sessions on the chosen output without rerouting sound. |
+| **Make default** | Changes the Windows console and multimedia roles after confirmation. |
+| **Use for calls** | Changes only the communications role after confirmation. |
+| **Channels** | Adjusts individual channels when the device exposes them. |
+| **Save mix** / **Apply mix** | Saves or restores the original output's level, mute setting and matching open apps. |
+
+A profile does not launch apps, change inputs or switch devices. Connect the
+original output if it appears offline. If Windows does not expose the audio
+policy interface, use **Sound settings** to change defaults. Some apps keep
+their original device until restarted.
+
+## Shortcuts
+
+| Keys | Action |
+| --- | --- |
+| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd> | Bring back the mixer while Flow is running. |
+| <kbd>Ctrl</kbd> + <kbd>F</kbd> | Search the application list. |
+| <kbd>Ctrl</kbd> + <kbd>B</kbd> | Expand or collapse the sidebar. |
+
+## Privacy
+
+Flow reads levels, not recordings. It never records audio. Profiles are saved
+locally in `%LOCALAPPDATA%\Flow\profiles.json`. Sampling pauses while the
+window is minimized.
+
+## Build from source
+
+Use [stable Rust](https://rustup.rs) with rustfmt and Clippy, Visual Studio C++
+desktop tools for the target CPU and the Windows SDK. Run `.\release.ps1` in
+PowerShell. It checks formatting, runs tests and Clippy, and verifies
+`dist\Flow-windows-<arch>.zip`. The live audio tests do not change device settings.
+
+The script defaults to the native architecture. Install the matching Rust
+target and MSVC libraries to cross-build with `-Architecture arm64` or
+`-Architecture x64`. Cross-builds compile tests without executing them.
+GitHub Actions runs tests on both native Windows architectures on every push to `main`.

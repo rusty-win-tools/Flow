@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 336" width="1200" height="336" font-family="Segoe UI, Arial, sans-serif" fill="#f0f5fc">
+  <title>Flow volume mixer</title>
+  <desc>Example headphone mix with music at 36 percent, a call at 80 percent and a muted browser.</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2="1">
+      <stop stop-color="#814527"/><stop offset=".5" stop-color="#373044"/><stop offset="1" stop-color="#633448"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="336" rx="24" fill="url(#sky)"/>
+  <path d="M15 148v40m20-85v130m20-167v204m20-186v168M1125 77v182m20-207v232m20-186v140m20-101v62" fill="none" stroke="#ffba6e" stroke-width="7" stroke-linecap="round" stroke-opacity=".34"/>
+  <rect x="70" y="28" width="1060" height="280" rx="20" fill="#090e17" stroke="#a67756"/>
+  <path d="M100 59v9m8-15v21m8-27v33m8-24v15m8-12v9" fill="none" stroke="#ffba6e" stroke-linecap="round" stroke-width="3.5"/>
+  <text x="150" y="71" font-size="24" font-weight="600">Flow</text>
+  <text x="230" y="70" font-size="19" fill="#a9bad0">Mixer</text>
+  <text x="968" y="70" font-size="19" text-anchor="end">Headphones</text>
+  <rect x="986" y="46" width="118" height="35" rx="8" fill="#352b21"/>
+  <text x="1045" y="70" font-size="17" text-anchor="middle" fill="#ffba6e">Default</text>
+  <g fill="#111a28" stroke="#29394f">
+    <rect x="96" y="96" width="1008" height="56" rx="11"/>
+    <rect x="96" y="161" width="1008" height="56" rx="11"/>
+    <rect x="96" y="226" width="1008" height="56" rx="11"/>
+  </g>
+  <g font-size="20" font-weight="600">
+    <text x="120" y="131">Music</text><text x="120" y="196">Call</text>
+    <text x="120" y="261" fill="#a9bad0">Browser</text>
+  </g>
+  <g fill="none" stroke-width="8" stroke-linecap="round">
+    <path d="M304 124h590M304 189h590M304 254h590" stroke="#29394f"/>
+    <path d="M304 124h212M304 189h472" stroke="#ffba6e"/>
+    <path d="M304 254h295" stroke="#607389"/>
+  </g>
+  <g fill="#ffba6e">
+    <circle cx="516" cy="124" r="10"/><circle cx="776" cy="189" r="10"/>
+    <circle cx="599" cy="254" r="10" fill="#a9bad0"/>
+  </g>
+  <g font-size="19" text-anchor="end">
+    <text x="976" y="131">36%</text><text x="976" y="196">80%</text>
+    <text x="976" y="261" fill="#a9bad0">50%</text>
+    <text x="1079" y="131" fill="#a9bad0">Pk 26%</text><text x="1079" y="196" fill="#a9bad0">Pk 64%</text>
+    <text x="1079" y="261" fill="#ffba6e">Muted</text>
+  </g>
+</svg>
