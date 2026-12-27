@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/banner.svg" width="100%" alt="Flow mixer illustration with separate music, call and browser levels on headphones"></p>
 <h1 align="center"><img src="docs/images/icon.svg" width="40" height="40" align="middle" alt=""> Flow</h1>
 <p align="center">Turn down the music, keep the call clear and save that mix for tomorrow.</p>
-<p align="center"><a href="https://github.com/rusty-win-tools/Flow/actions/workflows/windows.yml?query=branch%3Amain">Windows downloads</a> &middot; <a href="#the-mixer">Mixer</a> &middot; <a href="#shortcuts">Shortcuts</a> &middot; <a href="#build-from-source">Build</a></p>
+<p align="center"><a href="https://github.com/rusty-win-tools/Flow/releases/latest">Windows downloads</a> &middot; <a href="#the-mixer">Mixer</a> &middot; <a href="#shortcuts">Shortcuts</a> &middot; <a href="#build-from-source">Build</a></p>
 
 Flow is a native Rust volume mixer for Windows 10 and 11. It uses Windows
 Core Audio to show the apps playing on each output. You can inspect a device
@@ -9,10 +9,11 @@ without making it the system default.
 
 ## Get Flow
 
-Sign in with repository access and open the newest successful
-[Windows build](https://github.com/rusty-win-tools/Flow/actions/workflows/windows.yml?query=branch%3Amain).
-Under **Artifacts**, choose `Flow-windows-x64.zip` for Intel or AMD, or
-`Flow-windows-arm64.zip` for Windows on Arm. Extract it and open `Flow.exe`.
+Sign in with repository access and download the portable ZIP for
+[Intel or AMD (x64)](https://github.com/rusty-win-tools/Flow/releases/latest/download/Flow-windows-x64.zip)
+or [Windows on Arm (ARM64)](https://github.com/rusty-win-tools/Flow/releases/latest/download/Flow-windows-arm64.zip).
+Extract it and open `Flow.exe`. The [latest release](https://github.com/rusty-win-tools/Flow/releases/latest)
+also includes standalone executables and `SHA256SUMS.txt`.
 
 ## The mixer
 
@@ -68,4 +69,7 @@ PowerShell. It checks formatting, runs tests and Clippy, and verifies
 The script defaults to the native architecture. Install the matching Rust
 target and MSVC libraries to cross-build with `-Architecture arm64` or
 `-Architecture x64`. Cross-builds compile tests without executing them.
-GitHub Actions runs tests on both native Windows architectures on every push to `main`.
+GitHub Actions checks pull requests and `main` on both native architectures.
+Passing `main` builds publish a versioned GitHub Release.
+[Microsoft Store packaging and submission](https://github.com/rusty-win-tools/Flow/blob/main/store/README.md)
+use the same verified binaries.
