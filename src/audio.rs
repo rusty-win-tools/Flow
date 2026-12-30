@@ -635,6 +635,7 @@ mod tests {
         assert!(combine("x", "X", std::iter::empty()).is_none());
     }
     #[test]
+    #[ignore = "manual integration check: enumerates live audio endpoints"]
     fn live_audio_snapshot_is_read_only() {
         unsafe {
             CoInitializeEx(None, COINIT_MULTITHREADED).ok().unwrap();

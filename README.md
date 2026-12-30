@@ -5,7 +5,8 @@
 
 Flow is a native Rust volume mixer for Windows 10 and 11. It uses Windows
 Core Audio to show the apps playing on each output. You can inspect a device
-without making it the system default.
+without making it the system default. **Playback** controls individual media
+sessions independently of volume and device settings.
 
 ## Get Flow
 
@@ -30,6 +31,25 @@ the group changes all its current sessions on that output.
 the current signal peak. A quiet recording can have a low peak even at full
 volume. Peak and individual channel readings depend on the device driver.
 
+## Control one player
+
+Open **Playback** (Ctrl+Shift+M), then select the session by its number,
+title, artist, app ID and playback state. Use **Previous**, **Play** or
+**Pause**, **Next** and **Stop** above the list. A player offering only a
+toggle gets **Play / Pause**. Unavailable actions are disabled. Flow targets
+that exact Windows session, even if two players have the same app and title.
+It never sends system-wide media keys or chooses a replacement player.
+
+This view uses Windows Global System Media Transport Controls (GSMTC, Windows
+10 version 1809 or later) across all outputs, not the app groups in Mixer.
+Start media in a supported player. Some browsers expose only one tab, and
+some apps expose no controls. Known communications apps, possible calls and
+unidentified sessions are read-only. Windows does not reliably flag calls;
+check the player and title before using controls. If a session changes or a
+request fails, review the list or **Refresh** and select again. Refresh,
+leaving Playback and minimizing Flow clear the selection. Mixer, devices and
+profiles do not depend on GSMTC.
+
 ## Devices and profiles
 
 | Control | What changes |
@@ -50,6 +70,9 @@ their original device until restarted.
 | Keys | Action |
 | --- | --- |
 | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd> | Bring back the mixer while Flow is running. |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd> | Open Playback in Flow. |
+| <kbd>Ctrl</kbd> + <kbd>Space</kbd> | Play or pause the selected session in Playback. |
+| <kbd>Ctrl</kbd> + <kbd>Left</kbd> / <kbd>Right</kbd> | Previous / next on the selected session in Playback. |
 | <kbd>Ctrl</kbd> + <kbd>F</kbd> | Search the application list. |
 | <kbd>Ctrl</kbd> + <kbd>B</kbd> | Expand or collapse the sidebar. |
 
@@ -57,14 +80,16 @@ their original device until restarted.
 
 Flow reads levels, not recordings. It never records audio. Profiles are saved
 locally in `%LOCALAPPDATA%\Flow\profiles.json`. Sampling pauses while the
-window is minimized.
+window is minimized. Playback reads shared media metadata while that page
+is open. It does not save or transmit listening history or track details.
 
 ## Build from source
 
 Use [stable Rust](https://rustup.rs) with rustfmt and Clippy, Visual Studio C++
 desktop tools for the target CPU and the Windows SDK. Run `.\release.ps1` in
 PowerShell. It checks formatting, runs tests and Clippy, and verifies
-`dist\Flow-windows-<arch>.zip`. The live audio tests do not change device settings.
+`dist\Flow-windows-<arch>.zip`. Default tests use in-memory fixtures. Live
+audio integration checks are ignored by default.
 
 The script defaults to the native architecture. Install the matching Rust
 target and MSVC libraries to cross-build with `-Architecture arm64` or

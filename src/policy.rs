@@ -72,6 +72,7 @@ pub fn change(
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "manual integration check: opens the system audio policy interface"]
     fn audio_policy_is_queried_without_changing_defaults() {
         unsafe {
             use windows::Win32::System::Com::*;

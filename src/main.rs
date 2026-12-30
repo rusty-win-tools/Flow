@@ -1,16 +1,20 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod audio;
+mod media;
+mod playback;
 mod policy;
 mod views;
 use audio::{Change, Command, Device, Profile, View, Worker};
 use pulse_ui::{self as p, eframe, egui::*, native};
 use std::{collections::BTreeMap, fs, sync::Arc};
 
-const PAGES: [(&str, &str); 4] = [
+const PLAYBACK: usize = 4;
+const PAGES: [(&str, &str); 5] = [
     ("\u{e995}", "Mixer"),
     ("\u{e767}", "Outputs"),
     ("\u{e720}", "Inputs"),
     ("\u{e8f1}", "Profiles"),
+    ("\u{e768}", "Playback"),
 ];
 enum Dialog {
     Save(String, Profile),
@@ -22,6 +26,7 @@ struct Flow {
     shell: p::Shell,
     page: usize,
     worker: Worker,
+    playback: Option<playback::Page>,
     devices: Arc<Vec<Device>>,
     observing: Option<View>,
     hotkey: Option<native::Hotkey>,
@@ -53,6 +58,7 @@ impl Flow {
             hotkey,
             page: 0,
             worker: Worker::start(&cc.egui_ctx),
+            playback: None,
             devices: Arc::default(),
             observing: None,
             chosen: None,
@@ -226,7 +232,7 @@ impl Flow {
             page: self.page,
             output: self.chosen.clone(),
             focused: i.focused,
-            minimized: i.viewport().minimized == Some(true),
+            minimized: self.page == PLAYBACK || i.viewport().minimized == Some(true),
         });
         if self.observing.as_ref() != Some(&view) {
             match self.worker.send.try_send(Command::Observe(view.clone())) {
@@ -257,6 +263,16 @@ impl eframe::App for Flow {
             self.observing = None;
         }
         self.sample();
+        if self.dialog.is_none()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::CTRL | Modifiers::SHIFT, Key::M))
+        {
+            self.page = PLAYBACK;
+        }
+        let playback_key = if self.page == PLAYBACK && self.dialog.is_none() {
+            playback::take_shortcut(ctx)
+        } else {
+            None
+        };
         self.shell.nav(
             ctx,
             &mut self.page,
@@ -267,6 +283,10 @@ impl eframe::App for Flow {
                 "Shortcut in use"
             },
         );
+        let minimized = ctx.input(|i| i.viewport().minimized == Some(true));
+        if self.page != PLAYBACK || minimized {
+            self.playback = None;
+        }
         let devices = self.devices.clone();
         let output = devices
             .iter()
@@ -276,6 +296,14 @@ impl eframe::App for Flow {
             .or_else(|| devices.iter().find(|d| !d.input));
         let t = self.shell.t;
         p::body(t).show(ctx, |ui| {
+            if self.page == PLAYBACK {
+                if !minimized {
+                    self.playback
+                        .get_or_insert_with(|| playback::Page::new(ctx))
+                        .show(ui, t, playback_key);
+                }
+                return;
+            }
             p::header(ui, PAGES[self.page].1, |ui| {
                 if matches!(self.page, 0 | 3)
                     && let Some(d) = output
