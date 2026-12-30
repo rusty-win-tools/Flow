@@ -21,7 +21,7 @@ Sign in to GitHub with access to this repository. Check **Settings > System > Ab
 - **Portable:** Extract the ZIP to a folder and run `Flow.exe`. No setup is required.
 
 The [latest release](https://github.com/rusty-win-tools/Flow/releases/latest) includes standalone executables and checksums.
-To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt` (portable files) or `MSI-SHA256SUMS.txt` (installers).
+To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt`.
 
 ## The mixer
 
@@ -89,6 +89,16 @@ Flow reads levels, not recordings. It never records audio. Profiles are saved
 locally in `%LOCALAPPDATA%\Flow\profiles.json`. Sampling pauses while the
 window is minimized. Playback reads shared media metadata while that page
 is open. It does not save or transmit listening history or track details.
+
+## Worksets and offline guide
+
+Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
+saved worksets and the built-in guide. Press Enter to open the first matching page.
+Choose **Build**, add pages in the order you use them, rearrange the steps and
+save a named workset. Reopen it under **Saved** and choose a step to go there.
+Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
+it never automatically runs a command. Up to 24 worksets are stored locally in
+`worksets.txt` alongside appearance settings.
 
 ## Build from source
 
