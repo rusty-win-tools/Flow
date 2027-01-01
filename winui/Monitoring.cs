@@ -8,7 +8,7 @@ namespace RustyPreview;
 
 public sealed partial class MainWindow
 {
-    private sealed record Meter(int Device, int? App, bool Details, ProgressBar Bar, TextBlock Reading, StackPanel Panel);
+    private sealed record Meter(int Device, int? App, bool Details, ProgressBar Bar, TextBlock Reading, Grid Panel);
     private readonly List<Meter> _meters = [];
     private readonly List<(CheckBox Box, bool Input)> _peakSwitches = [];
     private readonly List<Func<bool>> _edits = [];
@@ -40,12 +40,13 @@ public sealed partial class MainWindow
         return box;
     }
 
-    private StackPanel FlowMeter(int device, int? app, bool details, string target)
+    private Grid FlowMeter(int device, int? app, bool details, string target)
     {
-        var bar = new ProgressBar { Minimum = 0, Maximum = 100 };
+        var bar = new ProgressBar { Minimum = 0, Maximum = 100, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(bar, $"{target} peak percent");
-        var reading = FlowNote("Waiting for a peak…");
-        var panel = FlowStack(reading, bar);
+        var reading = RustyUi.Cell("Waiting…", numeric: true, muted: true);
+        reading.MinWidth = 100;
+        var panel = Row(Caption("Peak"), bar, reading);
         _meters.Add(new Meter(device, app, details, bar, reading, panel));
         return panel;
     }
@@ -119,7 +120,7 @@ public sealed partial class MainWindow
                 int value = valid ? sample.GetInt32() : 0;
                 meter.Bar.Value = value;
                 meter.Bar.ShowError = value >= 96;
-                meter.Reading.Text = valid ? $"Peak {value}%" : "Idle or no meter";
+                meter.Reading.Text = valid ? $"{value}%" : "Idle or no meter";
             }
         }
         catch (Exception ex)

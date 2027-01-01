@@ -31,6 +31,8 @@ public sealed partial class MainWindow
     private readonly StackPanel _inputPage = new() { Spacing = 12 };
     private readonly StackPanel _profilePage = new() { Spacing = 12 };
     private readonly StackPanel _playerPage = new() { Spacing = 12 };
+    private readonly ContentControl[] _flowCommands = [new(), new(), new(), new(), new()];
+    private readonly HashSet<(string Device, string Section)> _openSections = [];
     private Mix? _mix;
     private TextBox? _mixSearch;
     private bool _flowBusy, _playerOpen, _activeOnly;
@@ -41,7 +43,8 @@ public sealed partial class MainWindow
     private void BuildPages()
     {
         void Page(string title, string glyph, int index, StackPanel body) =>
-            AddPage(title, glyph, new ScrollViewer { Content = body }, () => EnterFlowAsync(index));
+            AddPage(title, glyph, new ScrollViewer { Content = body }, () => EnterFlowAsync(index),
+                index < _flowCommands.Length ? _flowCommands[index] : null);
         Page("Mixer", "\uE995", MixerPage, _mixPage);
         Page("Outputs", "\uE767", OutputsPage, _outputPage);
         Page("Inputs", "\uE720", InputsPage, _inputPage);
@@ -113,17 +116,11 @@ public sealed partial class MainWindow
         return stack;
     }
 
-    private static StackPanel FlowRow(params UIElement[] children)
-    {
-        var stack = FlowStack(children);
-        stack.Orientation = Orientation.Horizontal;
-        return stack;
-    }
-
     private static TextBlock FlowNote(string text)
     {
         var block = Caption(text);
         block.TextWrapping = TextWrapping.Wrap;
+        block.TextTrimming = TextTrimming.None;
         return block;
     }
 
@@ -131,6 +128,7 @@ public sealed partial class MainWindow
     {
         var block = Heading(text);
         block.TextWrapping = TextWrapping.Wrap;
+        block.TextTrimming = TextTrimming.None;
         return block;
     }
 
@@ -146,13 +144,21 @@ public sealed partial class MainWindow
         _meters.Clear();
         _peakSwitches.Clear();
         _edits.Clear();
+        _openSections.Clear();
         UpdateFlowTimer();
-        foreach (var page in new[] { _mixPage, _outputPage, _inputPage, _profilePage })
+        for (int i = MixerPage; i <= ProfilesPage; i++) _flowCommands[i].Content = null;
+        _profilePage.Children.Clear();
+        foreach (var (page, title, description) in new[]
+        {
+            (_mixPage, "Mix by application", "Choose one output and adjust its app groups. Save a mix in Profiles to restore it later."),
+            (_outputPage, "Inspect playback devices", "Compare output levels and channels, view an app mix or review a change to the Windows default."),
+            (_inputPage, "Inspect recording devices", "Connect to see input names. Microphone controls and peak levels need separate permission.")
+        })
         {
             page.Children.Clear();
-            page.Children.Add(Card(FlowStack(FlowTitle("Mix by application"),
-                FlowNote("Group sessions on one output, adjust levels and save a mix for later. Input controls and player metadata require separate permission."),
-                FlowButton("Connect to Windows audio", ConnectFlowAsync, true))));
+            page.Children.Add(Card(RustyUi.Pair(
+                FlowStack(FlowTitle(title), FlowNote(description), FlowNote("Flow reads local audio settings, not recordings. Changes require confirmation.")),
+                FlowButton("Connect to Windows audio", ConnectFlowAsync, true), 660, 1.65)));
         }
     }
 
@@ -179,17 +185,14 @@ public sealed partial class MainWindow
         _edits.Clear();
         _rescanAt = Environment.TickCount64 + 2500;
         _flowPaused = false;
-        foreach (var page in new[] { _mixPage, _outputPage, _inputPage, _profilePage })
-        {
-            page.Children.Clear();
-            page.Children.Add(MixCommands());
-        }
+        foreach (var page in new[] { _mixPage, _outputPage, _inputPage, _profilePage }) page.Children.Clear();
+        for (int i = MixerPage; i <= ProfilesPage; i++) _flowCommands[i].Content = MixCommands();
         RenderMixer(state);
         RenderDevices(state);
         UpdateFlowTimer();
     }
 
-    private StackPanel MixCommands() => FlowRow(
+    private Panel MixCommands() => RustyUi.Toolbar(
         FlowButton("Refresh", () => LoadMixAsync(new { op = "refresh" })),
         FlowButton("Disconnect", async () =>
         {
@@ -214,44 +217,55 @@ public sealed partial class MainWindow
         int choice = state.Pinned && state.Selected != null ? indices.IndexOf(state.Selected) : 0;
         choose.SelectedIndex = choice;
         _edits.Add(() => choose.IsDropDownOpen || choose.SelectedIndex != choice);
-        _mixPage.Children.Add(Card(FlowStack(choose, FlowRow(
+        var selector = Card(FlowStack(choose, RustyUi.Toolbar(
             FlowButton("View mix", () => LoadMixAsync(new
             {
                 op = "select", revision = state.Revision, device = indices[choose.SelectedIndex]
             }), true),
             FlowButton("Save mix & profiles", () => { GoTo(ProfilesPage); return Task.CompletedTask; })),
-            FlowNote("Viewing a mix does not reroute playback. New sessions appear automatically while no change is being edited."),
-            PeakSwitch(false))));
+            FlowNote("Viewing a mix does not reroute playback.")));
         if (state.Selected is not int selected)
         {
-            _mixPage.Children.Add(FlowNote("Output unavailable. Connect a device, choose another output or follow the default and refresh."));
+            _mixPage.Children.Add(RustyUi.Pair(selector, FlowStack(
+                RustyUi.Empty("\uE767", "Output unavailable", "Connect a device, choose another output or follow the default and refresh."),
+                PeakSwitch(false)), 690));
             return;
         }
         var device = state.Devices[selected];
-        var master = FlowStack(FlowTitle(device.Name), FlowNote(device.Standard ? "Windows default output" : "Monitoring only"));
+        var master = FlowStack(FlowTitle(device.Name),
+            FlowNote(device.Standard ? "Master · Windows default output" : "Master · Monitoring only"));
         ToolTipService.SetToolTip(master, device.Id);
         if (device.Level != null) master.Children.Add(LevelEditor(state, selected, null, "Master", device.Level, false));
         else master.Children.Add(FlowNote("Windows did not expose a master level."));
-        _mixPage.Children.Add(Card(master));
+        master.Children.Add(PeakSwitch(false));
+        _mixPage.Children.Add(RustyUi.Pair(selector, Card(master), 730, .92));
         if (!device.Loaded)
         {
-            _mixPage.Children.Add(FlowNote("Could not read application sessions. Start playback on this output and refresh."));
+            _mixPage.Children.Add(RustyUi.Empty("\uE995", "Could not read application sessions", "Start playback on this output and refresh."));
             return;
         }
-        var search = new TextBox { Text = _filter, PlaceholderText = "Find an application", Width = 270 };
+        var search = new TextBox { Text = _filter, PlaceholderText = "Find an application" };
         _mixSearch = search;
         AutomationProperties.SetName(search, "Find an application");
         var active = new CheckBox { Content = "Active only", IsChecked = _activeOnly };
-        _mixPage.Children.Add(FlowRow(search, active));
         var results = FlowNote("");
-        _mixPage.Children.Add(results);
+        _mixPage.Children.Add(RustyUi.Pair(
+            FlowStack(RustyUi.Toolbar(FlowTitle("Application groups"), results),
+                FlowNote("Changes affect every session in a group. New sessions appear when you finish editing.")),
+            RustyUi.Pair(search, active, 320, 1.7), 680));
+        var empty = RustyUi.Empty("\uE995", device.Apps.Length == 0 ? "No apps on this output" : "No matching apps",
+            device.Apps.Length == 0 ? "Start playback here, then refresh or choose another output."
+                : "Clear your search or turn off Active only to include idle sessions.");
+        _mixPage.Children.Add(empty);
         var cards = new List<Border>();
         for (int i = 0; i < device.Apps.Length; i++)
         {
             var app = device.Apps[i];
             string mixed = app.Mixed ? "  ·  Mixed levels (highest shown)" : "";
-            var card = Card(FlowStack(FlowTitle(app.Name), FlowNote($"{app.Active} of {app.Count} active{mixed}"),
-                LevelEditor(state, selected, i, app.Name, app.Level, false)));
+            var identity = FlowStack(FlowTitle(app.Name), FlowNote($"{app.Active} of {app.Count} active{mixed}"));
+            identity.Spacing = 3;
+            var card = RustyUi.Inset(RustyUi.Pair(identity,
+                LevelEditor(state, selected, i, app.Name, app.Level, false), 630, .7));
             ToolTipService.SetToolTip(card, app.Key);
             cards.Add(card);
             _mixPage.Children.Add(card);
@@ -268,8 +282,8 @@ public sealed partial class MainWindow
                 cards[i].Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
                 if (visible) matches++;
             }
-            results.Text = matches == 0 ? "No matching apps. Start playback and refresh, or change the filters."
-                : $"{matches} application groups  ·  Each control affects all current sessions in the group.";
+            results.Text = $"{matches} of {cards.Count}";
+            empty.Visibility = ShowIf(matches == 0);
         }
         active.Click += (_, _) => Filter();
         search.TextChanged += (_, _) => Filter();
@@ -278,12 +292,11 @@ public sealed partial class MainWindow
 
     private FrameworkElement LevelEditor(Mix state, int device, int? app, string label, Level level, bool details)
     {
-        var editor = FlowStack(FlowNote(level.ToString()));
         var slider = new Slider { Maximum = 100, Value = level.Volume, StepFrequency = 1 };
         _edits.Add(() => slider.Value != level.Volume);
         AutomationProperties.SetName(slider, $"{label} volume percent");
-        var percent = Label($"{level.Volume}%");
-        percent.Width = 56;
+        var percent = RustyUi.Cell($"{level.Volume}%", numeric: true);
+        percent.MinWidth = 47;
         slider.ValueChanged += (_, _) => percent.Text = $"{slider.Value:0}%";
         string target = $"{state.Devices[device].Name} · {label}";
         if (app is int group) target += $" ({state.Devices[device].Apps[group].Count} sessions)";
@@ -291,10 +304,13 @@ public sealed partial class MainWindow
             $"Set volume to {slider.Value:0}%.", new { kind = "volume", percent = (int)slider.Value }), true);
         var mute = FlowButton(level.Muted ? "Unmute" : "Mute", () => ChangeFlowAsync(state, device, app, target,
             level.Muted ? "Unmute this control." : "Mute this control.", new { kind = "mute", muted = !level.Muted }));
+        mute.MinWidth = 82;
         AutomationProperties.SetName(set, $"Set {label} volume");
         AutomationProperties.SetName(mute, $"{mute.Content} {label}");
-        editor.Children.Add(Row(percent, slider, FlowRow(set, mute)));
-        editor.Children.Add(FlowMeter(device, app, details, target));
+        var editor = FlowStack(FlowNote($"Current: {level}"),
+            RustyUi.Pair(Row(new Grid(), slider, percent), RustyUi.Toolbar(set, mute), 344, 1.17),
+            FlowMeter(device, app, details, target));
+        editor.Spacing = 3;
         return editor;
     }
 
@@ -305,80 +321,116 @@ public sealed partial class MainWindow
         Notify("Windows audio updated.", InfoBarSeverity.Success);
     }
 
+    private Expander DeviceSection(Device device, string section, FrameworkElement body)
+    {
+        var key = (device.Id, section);
+        var expander = new Expander
+        {
+            Header = section, Content = body, IsExpanded = _openSections.Contains(key),
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
+        };
+        AutomationProperties.SetName(expander, $"{device.Name}: {section}");
+        expander.Expanding += (_, _) => _openSections.Add(key);
+        expander.Collapsed += (_, _) => _openSections.Remove(key);
+        return expander;
+    }
+
     private void RenderDevices(Mix state)
     {
         foreach (bool input in new[] { false, true })
         {
             var page = input ? _inputPage : _outputPage;
-            page.Children.Add(FlowNote("Default covers Windows console and multimedia. Calls changes the communications role only. Some apps may need to be reopened."));
-            page.Children.Add(FlowButton("Open Windows Sound settings", async () =>
+            var commands = new List<UIElement>();
+            var settings = FlowButton("Windows Sound settings", async () =>
             {
                 if (await ConfirmAsync("Open Windows settings?", "Open Sound settings. Flow won’t change any settings.", "Open")
                     && !await Launcher.LaunchUriAsync(new Uri("ms-settings:sound")))
                     throw new InvalidOperationException("Could not open Windows Sound settings.");
-            }));
+            });
             if (input)
             {
-                page.Children.Add(FlowButton(state.Inputs ? "Hide input controls" : "Read input controls", async () =>
+                commands.Add(FlowButton(state.Inputs ? "Hide input controls" : "Read input controls", async () =>
                 {
                     if (!state.Inputs && !await ConfirmAsync("Read input levels?",
                         "Read microphone volume, mute and channel settings. Flow never captures samples or records audio.", "Allow")) return;
                     await LoadMixAsync(new { op = "inputs", revision = state.Revision, enabled = !state.Inputs, consent = true });
-                }));
+                }, !state.Inputs));
             }
-            if (!input || state.Inputs) page.Children.Add(PeakSwitch(input));
-            if (!state.Devices.Any(d => d.Input == input)) page.Children.Add(FlowNote("No connected devices."));
+            commands.Add(settings);
+            if (!input || state.Inputs) commands.Add(PeakSwitch(input));
+            page.Children.Add(RustyUi.Toolbar([.. commands]));
+            page.Children.Add(FlowNote(input && !state.Inputs
+                ? "Only device names and roles are visible. Choose Read input controls to inspect microphone levels and channels."
+                : "Default covers Windows console and multimedia. Calls changes the communications role only. Some apps may need to be reopened."));
+            var devices = new List<FrameworkElement>();
             for (int i = 0; i < state.Devices.Length; i++)
             {
                 int index = i;
                 var d = state.Devices[index];
                 if (d.Input != input) continue;
-                var card = FlowStack(FlowTitle(d.Name), FlowNote($"Connected{(d.Standard ? " · Default" : "")}{(d.Calls ? " · Calls" : "")}"));
+                var card = FlowStack(FlowTitle(d.Name), RustyUi.Badge($"Connected{(d.Standard ? " · Default" : "")}{(d.Calls ? " · Calls" : "")}"));
                 var identity = new TextBlock { Text = d.Id, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-                card.Children.Add(new Expander { Header = "Device ID", Content = identity, HorizontalAlignment = HorizontalAlignment.Stretch });
-                page.Children.Add(Card(card));
-                if (input && !state.Inputs) continue;
-                var roles = FlowRow();
-                if (!d.Standard) roles.Children.Add(FlowButton("Make default", () => ChangeFlowAsync(state, index, null,
+                var id = DeviceSection(d, "Device ID", identity);
+                devices.Add(Card(card));
+                if (input && !state.Inputs)
+                {
+                    card.Children.Add(id);
+                    continue;
+                }
+                var roles = new List<UIElement>();
+                if (!d.Standard) roles.Add(FlowButton("Make default", () => ChangeFlowAsync(state, index, null,
                     d.Name, "Use for Windows console and multimedia.", new { kind = "default", calls = false })));
-                if (!d.Calls) roles.Children.Add(FlowButton("Use for calls", () => ChangeFlowAsync(state, index, null,
+                if (!d.Calls) roles.Add(FlowButton("Use for calls", () => ChangeFlowAsync(state, index, null,
                     d.Name, "Use for Windows communications.", new { kind = "default", calls = true })));
-                if (!input) roles.Children.Add(FlowButton("View mix", async () =>
+                if (!input) roles.Add(FlowButton("View mix", async () =>
                 {
                     await LoadMixAsync(new { op = "select", revision = state.Revision, device = index });
                     GoTo(MixerPage);
                 }));
-                card.Children.Add(roles);
                 if (d.Level != null) card.Children.Add(LevelEditor(state, index, null, input ? "Input" : "Output", d.Level, true));
                 else card.Children.Add(FlowNote("Windows did not expose a volume control."));
-                if (d.Channels.Length == 0) continue;
-                var channels = FlowStack();
-                for (int c = 0; c < d.Channels.Length; c++)
-                {
-                    int channel = c;
-                    string name = d.Channels.Length == 2 ? (c == 0 ? "Left" : "Right") : $"Channel {c + 1}";
-                    var slider = new Slider { Maximum = 100, Value = d.Channels[c], StepFrequency = 1 };
-                    _edits.Add(() => slider.Value != d.Channels[channel]);
-                    AutomationProperties.SetName(slider, $"{name} channel volume");
-                    var apply = FlowButton($"Set {d.Channels[c]}%", () => ChangeFlowAsync(state, index, null, d.Name,
-                        $"{name}: set to {slider.Value:0}%.", new { kind = "channel", channel, percent = (int)slider.Value }));
-                    slider.ValueChanged += (_, _) => apply.Content = $"Set {slider.Value:0}%";
-                    channels.Children.Add(Row(Label(name), slider, apply));
-                }
-                card.Children.Add(new Expander { Header = "Channel levels", Content = channels,
-                    HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch });
+                if (roles.Count > 0) card.Children.Add(RustyUi.Toolbar([.. roles]));
+                if (d.Channels.Length > 0) card.Children.Add(DeviceSection(d, "Channel levels", ChannelLevels(state, index)));
+                card.Children.Add(id);
             }
+            page.Children.Add(devices.Count == 0
+                ? RustyUi.Empty(input ? "\uE720" : "\uE767", input ? "No connected inputs" : "No connected outputs",
+                    "Connect a device, then refresh to check its Windows audio settings.")
+                : RustyUi.Tiles(devices, 390, 2));
         }
     }
 
-    private StackPanel ProfileCommands(Mix? state) => state == null
-        ? FlowRow(FlowButton("Refresh", () => LoadProfilesAsync(null)), FlowButton("Connect to Windows audio", ConnectFlowAsync, true))
-        : MixCommands();
+    private StackPanel ChannelLevels(Mix state, int index)
+    {
+        var d = state.Devices[index];
+        var channels = FlowStack();
+        for (int c = 0; c < d.Channels.Length; c++)
+        {
+            int channel = c;
+            string name = d.Channels.Length == 2 ? (c == 0 ? "Left" : "Right") : $"Channel {c + 1}";
+            var slider = new Slider { Maximum = 100, Value = d.Channels[c], StepFrequency = 1 };
+            _edits.Add(() => slider.Value != d.Channels[channel]);
+            AutomationProperties.SetName(slider, $"{d.Name}, {name} channel volume");
+            var apply = FlowButton("Set", () => ChangeFlowAsync(state, index, null, d.Name,
+                $"{name}: set to {slider.Value:0}%.", new { kind = "channel", channel, percent = (int)slider.Value }));
+            AutomationProperties.SetName(apply, $"Set {name} volume on {d.Name}");
+            var value = RustyUi.Cell($"{d.Channels[c]}%", numeric: true);
+            value.MinWidth = 46;
+            slider.ValueChanged += (_, _) => value.Text = $"{slider.Value:0}%";
+            var label = FlowNote(name);
+            label.Width = d.Channels.Length == 2 ? 42 : 74;
+            channels.Children.Add(Row(label, slider, RustyUi.Toolbar(value, apply)));
+        }
+        return channels;
+    }
 
     private async Task LoadProfilesAsync(Mix? state)
     {
         _profilePage.Children.Clear();
-        _profilePage.Children.Add(ProfileCommands(state));
+        _flowCommands[ProfilesPage].Content = state == null
+            ? RustyUi.Toolbar(FlowButton("Refresh", () => LoadProfilesAsync(null)),
+                FlowButton("Connect to Windows audio", ConnectFlowAsync, true))
+            : MixCommands();
         var wait = new ProgressBar { IsIndeterminate = true };
         _profilePage.Children.Add(wait);
         try
@@ -395,53 +447,85 @@ public sealed partial class MainWindow
     private void ShowProfiles(Mix? state, Profile[] profiles)
     {
         _profilePage.Children.Clear();
-        _profilePage.Children.Add(ProfileCommands(state));
         if (state?.Selected is int selected && state.Devices[selected] is { Loaded: true, Level: not null } d)
         {
             var name = new TextBox { Header = "Profile name", Text = _profileDraft, MaxLength = 50, PlaceholderText = "e.g. Evening listening" };
             name.TextChanged += (_, _) => _profileDraft = name.Text;
-            _profilePage.Children.Add(Card(FlowStack(FlowTitle(d.Name), FlowNote($"{d.Level} · {d.Apps.Length} application groups. Refresh before saving to include recent changes."), name,
-                FlowButton("Save displayed mix", async () =>
-                {
-                    string title = name.Text.Trim();
-                    if (title.Length == 0) throw new InvalidOperationException("Enter a profile name.");
-                    bool replace = profiles.Any(p => p.Name == title);
-                    if (!await ConfirmAsync(replace ? "Replace saved mix?" : "Save this mix?",
-                        $"{title} · {d.Name}\nStores output, levels, mute and app identifiers (including executable paths) in this preview's local profile.", replace ? "Replace" : "Save")) return;
-                    var updated = await FlowAsync<Profile[]>(new { op = "save", revision = state.Revision, name = title, replace, consent = true });
-                    if (_profileDraft.Trim() == title) _profileDraft = "";
-                    ShowProfiles(state, updated);
-                }, true))));
+            var save = FlowButton("Save displayed mix", async () =>
+            {
+                string title = name.Text.Trim();
+                if (title.Length == 0) throw new InvalidOperationException("Enter a profile name.");
+                bool replace = profiles.Any(p => p.Name == title);
+                if (!await ConfirmAsync(replace ? "Replace saved mix?" : "Save this mix?",
+                    $"{title} · {d.Name}\nStores output, levels, mute and app identifiers (including executable paths) in Flow’s local profile.", replace ? "Replace" : "Save")) return;
+                var updated = await FlowAsync<Profile[]>(new { op = "save", revision = state.Revision, name = title, replace, consent = true });
+                if (_profileDraft.Trim() == title) _profileDraft = "";
+                ShowProfiles(state, updated);
+            }, true);
+            _profilePage.Children.Add(Card(RustyUi.Pair(FlowStack(FlowTitle(d.Name),
+                FlowNote($"Master {d.Level} · {d.Apps.Length} application groups"),
+                FlowNote("Refresh before saving to include recent changes.")), FlowStack(name, save), 640)));
         }
         else if (state == null) _profilePage.Children.Add(FlowNote("Browsing saved mixes locally. Connect to review their original outputs or save a new mix."));
         else _profilePage.Children.Add(FlowNote("Select an output with readable levels to save a profile."));
-        if (profiles.Length == 0) _profilePage.Children.Add(FlowNote("No mixes saved yet. Profiles stay on this PC."));
+        if (profiles.Length == 0)
+        {
+            _profilePage.Children.Add(RustyUi.Empty("\uE8F1", "No saved mixes", "Save a mix to restore the same output and matching apps later. Profiles stay on this PC."));
+            return;
+        }
+        _profilePage.Children.Add(FlowTitle($"Saved mixes ({profiles.Length})"));
         foreach (var p in profiles)
         {
             string summary = $"{p.Output} · Master {p.Master}\n" + (p.Available
                 ? $"{p.Matches.Length} of {p.Count} application groups available." : $"{p.Count} saved application groups.");
-            string changes = string.Join("\n", p.Matches.Select(a => $"{a.Name}: {a.Level}"));
-            var actions = FlowRow();
+            var actions = new List<UIElement>();
             if (state != null && p.Connected)
             {
-                actions.Children.Add(FlowButton("Review & apply", () => ApplyProfileAsync(state, p.Name), true));
-                actions.Children.Add(FlowButton("View mix", async () =>
+                actions.Add(FlowButton("Review & apply", () => ApplyProfileAsync(state, p.Name), true));
+                actions.Add(FlowButton("View mix", async () =>
                 {
                     await LoadMixAsync(new { op = "viewProfile", revision = state.Revision, name = p.Name, consent = true });
                     GoTo(MixerPage);
                 }));
             }
-            actions.Children.Add(FlowButton("Remove", async () =>
+            actions.Add(FlowButton("Remove", async () =>
             {
                 if (!await ConfirmAsync("Remove saved mix?", $"{p.Name}\nCurrent Windows audio settings will not change.", "Remove")) return;
                 var updated = await FlowAsync<Profile[]>(new { op = "remove", revision = state?.Revision, name = p.Name, consent = true });
                 ShowProfiles(state, updated);
             }));
-            _profilePage.Children.Add(Card(FlowStack(FlowTitle(p.Name), FlowNote(summary),
-                FlowNote(p.Available ? changes.Length == 0 ? "Only the master is available." : changes : p.Connected
-                    ? "Review the original output without changing the mix you’re inspecting."
-                    : state == null ? "Not connected." : "Original output offline."), actions)));
+            var profile = FlowStack(RustyUi.Pair(FlowStack(FlowTitle(p.Name), FlowNote(summary)), RustyUi.Toolbar([.. actions]), 720));
+            if (p.Available && p.Matches.Length > 0)
+            {
+                var matches = FlowStack(RustyUi.Cells((RustyUi.Cell("Application", muted: true), 2.4),
+                    (RustyUi.Cell("Volume", numeric: true, muted: true), 1), (RustyUi.Cell("State", muted: true), 1)));
+                foreach (var match in p.Matches)
+                    matches.Children.Add(RustyUi.Cells((FlowNote(match.Name), 2.4),
+                        (RustyUi.Cell($"{match.Level.Volume}%", numeric: true), 1), (FlowNote(match.Level.Muted ? "Muted" : "Unmuted"), 1)));
+                profile.Children.Add(new Expander
+                {
+                    Header = "Matching app levels", Content = new ScrollViewer { Content = matches, MaxHeight = 210 },
+                    HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
+                });
+            }
+            else profile.Children.Add(FlowNote(p.Available ? "Only the master is available." : p.Connected
+                ? "Review the original output without changing the mix you’re inspecting."
+                : state == null ? "Not connected." : "Original output offline."));
+            _profilePage.Children.Add(RustyUi.Inset(profile));
         }
+    }
+
+    private static Grid ProfileChange(string label, Level current, Level saved)
+    {
+        static StackPanel Reading(Level level)
+        {
+            var state = FlowNote(level.Muted ? "Muted" : "Unmuted");
+            state.TextAlignment = TextAlignment.Right;
+            var cell = FlowStack(RustyUi.Cell($"{level.Volume}%", numeric: true), state);
+            cell.Spacing = 2;
+            return cell;
+        }
+        return RustyUi.Cells((FlowTitle(label), 1.7), (Reading(current), 1), (Reading(saved), 1));
     }
 
     private async Task ApplyProfileAsync(Mix state, string name)
@@ -454,12 +538,16 @@ public sealed partial class MainWindow
         hostDialog = true;
         try
         {
-            var list = FlowStack(FlowTitle(plan.Output), FlowNote(plan.Id), FlowTitle("Master"), FlowNote($"{plan.Current} → {plan.Target}"),
-                FlowNote($"{plan.Apps.Length} matching application groups · {plan.Unavailable} not open."));
+            var list = FlowStack(FlowTitle(plan.Output), FlowNote(plan.Id),
+                FlowNote($"{plan.Apps.Length} matching application groups · {plan.Unavailable} not open."),
+                RustyUi.Cells((RustyUi.Cell("Control", muted: true), 1.7),
+                    (RustyUi.Cell("Current", numeric: true, muted: true), 1),
+                    (RustyUi.Cell("Saved", numeric: true, muted: true), 1)),
+                ProfileChange("Master", plan.Current, plan.Target));
             foreach (var app in plan.Apps)
             {
-                list.Children.Add(FlowTitle(app.Name));
-                list.Children.Add(FlowNote($"{app.Key}\n{app.Count} sessions{(app.Mixed ? " · mixed levels" : "")}\n{app.Current} → {app.Target}"));
+                list.Children.Add(ProfileChange(app.Name, app.Current, app.Target));
+                list.Children.Add(FlowNote($"{app.Key}\n{app.Count} sessions{(app.Mixed ? " · mixed levels" : "")}"));
             }
             var dialog = new ContentDialog
             {
@@ -477,15 +565,17 @@ public sealed partial class MainWindow
 
     private void ShowPlayerPrompt()
     {
+        _flowCommands[PlayersPage].Content = null;
         _playerPage.Children.Clear();
-        _playerPage.Children.Add(Card(FlowStack(FlowTitle("Control one player"),
-            FlowNote("Read media shared with Windows across all outputs. Flow checks the exact session again before sending a command. Possible calls and unidentified players are read-only."),
-            FlowButton("Show Windows players", async () =>
-            {
-                if (!await ConfirmAsync("Read player information?",
-                    "Read titles, artists, app identifiers and available controls while this page is open. Listening history is never saved.", "Allow")) return;
-                await ReadPlayersAsync();
-            }, true))));
+        var show = FlowButton("Show Windows players", async () =>
+        {
+            if (!await ConfirmAsync("Read player information?",
+                "Read titles, artists, app identifiers and available controls while this page is open. Listening history is never saved.", "Allow")) return;
+            await ReadPlayersAsync();
+        }, true);
+        _playerPage.Children.Add(Card(RustyUi.Pair(FlowStack(FlowTitle("Control one player"),
+            FlowNote("Read media shared with Windows across all outputs. Flow checks the exact session again before sending a command. Possible calls and unidentified players are read-only.")),
+            show, 600, 1.8)));
     }
 
     private async Task LeavePlayersAsync()
@@ -503,6 +593,7 @@ public sealed partial class MainWindow
         int generation = ++_mediaGeneration;
         _playerOpen = true;
         _selectedPlayer = null;
+        _flowCommands[PlayersPage].Content = null;
         _playerPage.Children.Clear();
         _playerPage.Children.Add(FlowNote("Reading supported Windows players…"));
         _playerPage.Children.Add(new ProgressBar { IsIndeterminate = true });
@@ -530,40 +621,58 @@ public sealed partial class MainWindow
         ulong? previous = _selectedPlayer?.Id;
         _selectedPlayer = null;
         _playerPage.Children.Clear();
-        _playerPage.Children.Add(FlowRow(FlowButton("Refresh", ReadPlayersAsync), FlowButton("Stop reading", LeavePlayersAsync)));
+        _flowCommands[PlayersPage].Content = RustyUi.Toolbar(FlowButton("Refresh", ReadPlayersAsync), FlowButton("Stop reading", LeavePlayersAsync));
         if (previous != null && !rows.Any(r => r.Id == previous))
             Notify("The selected session ended. Select another player.", InfoBarSeverity.Warning);
         if (rows.Length == 0)
         {
-            _playerPage.Children.Add(FlowNote("No supported sessions. Start playback in a compatible app. This list updates automatically."));
+            _playerPage.Children.Add(RustyUi.Empty("\uE768", "No supported sessions", "Start playback in a compatible app. This list updates automatically."));
             return;
         }
-        var list = new ListView { MaxHeight = 330, SelectionMode = ListViewSelectionMode.Single };
+        var list = new ListView { MaxHeight = 440, SelectionMode = ListViewSelectionMode.Single, ItemContainerStyle = StyleFor("ResultItem") };
         AutomationProperties.SetName(list, "Windows player sessions");
-        var detail = FlowStack(FlowNote("Select a player to see its available commands."));
+        var empty = RustyUi.Empty("\uE768", "Select a player", "Check the session number, title and app before using playback controls.");
+        var detail = new Border { Child = empty, VerticalAlignment = VerticalAlignment.Top };
+        static string TitleOf(Player player) => player.Title.Length == 0 ? "Untitled" : player.Title;
         foreach (var row in rows)
-            list.Items.Add(FlowStack(FlowTitle($"#{row.Id}  {(row.Title.Length == 0 ? "Untitled" : row.Title)}"),
-                FlowNote($"{row.Status}  ·  {row.Source}  ·  {row.Artist}")));
+        {
+            var summary = FlowStack(FlowTitle(TitleOf(row)),
+                FlowNote(string.Join(" · ", new[] { row.Artist, row.Source }.Where(s => s.Length > 0))));
+            summary.Spacing = 3;
+            var item = Row(RustyUi.Badge($"#{row.Id}"), summary, RustyUi.Cell(row.Status, muted: true));
+            item.Padding = new Thickness(2, 6, 2, 6);
+            AutomationProperties.SetName(item, $"Session {row.Id}, {TitleOf(row)}, {row.Artist}, {row.Source}, {row.Status}");
+            list.Items.Add(item);
+        }
         list.SelectionChanged += (_, _) =>
         {
             if (generation != _mediaGeneration) return;
-            if (list.SelectedIndex < 0) { _selectedPlayer = null; return; }
+            if (list.SelectedIndex < 0)
+            {
+                _selectedPlayer = null;
+                detail.Child = empty;
+                return;
+            }
             var row = _selectedPlayer = rows[list.SelectedIndex];
-            detail.Children.Clear();
-            detail.Children.Add(FlowTitle($"#{row.Id} · {row.Title}"));
-            detail.Children.Add(FlowNote(string.Join(" · ", new[] { row.Source, row.Artist, row.Album, row.Subtitle, row.Status }.Where(s => s.Length > 0))));
-            if (row.Blocked != null) detail.Children.Add(FlowNote(row.Blocked));
-            var buttons = FlowRow();
+            var selection = FlowStack(RustyUi.Toolbar(FlowTitle($"Session #{row.Id}"), RustyUi.Badge(row.Status)),
+                FlowTitle(TitleOf(row)));
+            foreach (var (field, text) in new[] { ("Artist", row.Artist), ("Album", row.Album), ("Subtitle", row.Subtitle), ("Source", row.Source) })
+                if (text.Length > 0)
+                    selection.Children.Add(RustyUi.Cells((FlowNote(field), 1), (FlowNote(text), 3)));
+            if (row.Blocked != null) selection.Children.Add(RustyUi.Inset(FlowNote(row.Blocked)));
+            var buttons = new List<UIElement>();
             foreach (var command in row.Actions)
             {
                 var action = FlowButton(command.Label, () => SendPlayerAsync(row, command, generation));
                 action.IsEnabled = command.Enabled;
-                buttons.Children.Add(action);
+                AutomationProperties.SetName(action, $"{command.Label} session {row.Id}");
+                buttons.Add(action);
             }
-            detail.Children.Add(buttons);
+            selection.Children.Add(RustyUi.Toolbar([.. buttons]));
+            detail.Child = Card(selection);
         };
-        _playerPage.Children.Add(Card(detail));
-        _playerPage.Children.Add(list);
+        _playerPage.Children.Add(RustyUi.Pair(Card(FlowStack(FlowTitle($"Windows sessions ({rows.Length})"), list)),
+            detail, 745, 1.15));
         if (previous != null) list.SelectedIndex = Array.FindIndex(rows, row => row.Id == previous);
     }
 

@@ -51,11 +51,20 @@ public sealed partial class MainWindow
             status.Text = "Window only. The shortcut is not reserved in other apps.";
             return Task.CompletedTask;
         });
-        return FlowStack(Card(FlowStack(FlowTitle("Bring Mixer forward · Ctrl+Alt+M"), status, FlowRow(enable, disable))),
-            Card(FlowStack(FlowTitle("Inside Flow"),
-                FlowNote("Ctrl+F · Find an app\nF5 · Refresh\nCtrl+Shift+M · Open Playback\nCtrl+B · Toggle navigation"),
-                FlowTitle("Selected player"),
-                FlowNote("Ctrl+Space · Review Play or Pause\nCtrl+Left · Review Previous\nCtrl+Right · Review Next\nSelect a session in Playback first. Shortcuts never send system-wide media keys."))));
+        static StackPanel Keys(string title, params (string Key, string Action)[] shortcuts)
+        {
+            var panel = FlowStack(FlowTitle(title));
+            foreach (var (key, action) in shortcuts)
+                panel.Children.Add(RustyUi.Cells((RustyUi.Cell(key), 1.25), (FlowNote(action), 1.75)));
+            return panel;
+        }
+        var flow = Keys("Inside Flow", ("Ctrl+F", "Find an app"), ("F5", "Refresh"),
+            ("Ctrl+Shift+M", "Open Playback"), ("Ctrl+B", "Toggle navigation"));
+        var player = Keys("Selected player", ("Ctrl+Space", "Review Play or Pause"),
+            ("Ctrl+Left", "Review Previous"), ("Ctrl+Right", "Review Next"));
+        player.Children.Add(FlowNote("Select a session in Playback first. Shortcuts never send system-wide media keys."));
+        return FlowStack(Card(RustyUi.Pair(FlowStack(FlowTitle("Bring Mixer forward · Ctrl+Alt+M"), status),
+            RustyUi.Toolbar(enable, disable), 670, 1.3)), RustyUi.Pair(Card(flow), Card(player), 660));
     }
 
     private bool ReleaseMixerShortcut()

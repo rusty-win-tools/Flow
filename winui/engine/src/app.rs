@@ -159,7 +159,7 @@ impl Engine {
                 .truncate(false)
                 .open(crate::data_dir()?.join("session.lock"))?;
             file.try_lock()
-                .context("Another Flow preview is open. Use its window or close it first.")?;
+                .context("Another Flow window is open. Use its window or close it first.")?;
             self.session = Some(file);
         }
         Ok(())
